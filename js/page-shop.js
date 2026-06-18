@@ -75,6 +75,6 @@ Boot(function () {
   draw();
 
   const note = el("p","muted center"); note.style.margin="20px 0";
-  note.innerHTML = "Items are permanent. Username colors replace each other (no refund). Everything else is one-time.";
+  note.innerHTML = "Items are permanent and one-time per account. You can own several colors or borders — pick which is active anytime from your profile (Edit profile → Cosmetics).";
   main.appendChild(note);
 });

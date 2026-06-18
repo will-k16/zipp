@@ -18,7 +18,7 @@ Boot(function () {
 
   const tabsBar = el("div","admin-tabs");
   tabsBar.style.marginTop = "16px";
-  const tabs = ["Posts","Users","Boards","Tags","Audit log"];
+  const tabs = ["Posts","Replies","Users","Boards","Tags","Audit log"];
   tabs.forEach((t,i)=>{ const btn=el("button",i===0?"active":"",t); btn.onclick=()=>{ [...tabsBar.children].forEach(c=>c.classList.remove("active")); btn.classList.add("active"); render(t); }; tabsBar.appendChild(btn); });
   main.appendChild(tabsBar);
 
@@ -46,6 +46,7 @@ Boot(function () {
   function render(tab) {
     panel.innerHTML = "";
     if (tab==="Posts") renderPosts();
+    else if (tab==="Replies") renderReplies();
     else if (tab==="Users") renderUsers();
     else if (tab==="Boards") renderBoards();
     else if (tab==="Tags") renderTags();
@@ -142,6 +143,59 @@ Boot(function () {
     });
   }
   const fileToDataURL = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
+
+  // -------- replies (comments) --------
+  function renderReplies() {
+    panel.innerHTML = "";
+    const comments = Store.allComments();
+    if (!comments.length) { panel.appendChild(el("div","card pad empty",`${I.msg}<h3>No replies yet</h3><p class="muted">Replies people post on threads will show up here.</p>`)); return; }
+    const c = wrap(`<table class="data"><thead><tr>
+      <th>Reply</th><th>Author</th><th>On post</th><th>Date</th><th>Actions</th></tr></thead>
+      <tbody>${comments.map(cm=>{
+        const a = Store.user(cm.user_id);
+        const post = Store.post(cm.post_id);
+        return `<tr data-id="${cm.id}">
+          <td style="max-width:300px">${esc((cm.body||"").slice(0,100))}${cm.is_anonymous?' <span class="badge grey">anon</span>':''}${cm.admin_edited?' <span class="badge amber">edited by admin</span>':''}</td>
+          <td>${cm.is_anonymous?'<span class="muted">Unknown · </span>':''}${a?esc(a.username):'<span class="muted">—</span>'}</td>
+          <td style="max-width:170px">${post && !post.deleted ? `<a href="post.html?id=${post.id}">${esc((post.title||post.body||"post").slice(0,32))}</a>` : '<span class="muted">deleted post</span>'}</td>
+          <td class="muted">${timeAgo(cm.created_at)}</td>
+          <td style="white-space:nowrap">
+            <button class="btn ghost sm a-edit">Edit</button>
+            ${cm.is_anonymous?'<button class="btn ghost sm a-reveal">Reveal</button>':''}
+            <button class="btn danger sm a-del">Delete</button>
+          </td></tr>`;
+      }).join("")}</tbody></table>`);
+    panel.appendChild(c);
+
+    c.querySelectorAll("tr[data-id]").forEach(row=>{
+      const id = row.dataset.id; const cm = Store.comment(id);
+      row.querySelector(".a-edit").onclick = () => {
+        const f = el("div");
+        f.innerHTML = `<div class="field"><label>Reply text <span class="hint">flags “edited by admin”</span></label>
+          <textarea class="textarea" id="b" maxlength="2000">${esc(cm.body||"")}</textarea></div>
+          <button class="btn primary block" id="s">Save reply</button>`;
+        const { close } = modal("Edit reply", f);
+        f.querySelector("#s").onclick = () => {
+          const b = f.querySelector("#b").value.trim();
+          if (!b) return toast("Reply can't be empty","bad");
+          Store.adminEditComment(id, b); close(); toast("Reply edited","good"); renderReplies();
+        };
+      };
+      const rev = row.querySelector(".a-reveal");
+      if (rev) rev.onclick = () => reasonModal({
+        title: "Reveal anonymous reply",
+        intro: "Removes anonymity from this reply, exposing the author (for moderation). Logged.",
+        confirmText: "Reveal author",
+        onConfirm: (reason) => { Store.adminRevealComment(id, reason); toast("Reply revealed","good"); renderReplies(); },
+      });
+      row.querySelector(".a-del").onclick = () => reasonModal({
+        title: "Delete reply",
+        intro: `Permanently removes this reply:<br><b>“${esc((cm.body||"").slice(0,80))}”</b>`,
+        confirmText: "Delete reply", danger: true, required: true,
+        onConfirm: (reason) => { Store.adminDeleteComment(id, reason); toast("Reply deleted","good"); renderReplies(); },
+      });
+    });
+  }
 
   // -------- users --------
   function renderUsers() {

@@ -86,6 +86,30 @@ Boot(function () {
     const canRename = Store.canChangeUsername(user);
     const nextChange = Store.usernameNextChange(user);
     const ownsCustom = Store.owns(user.id, "uname_custom");
+    const ownsCustomP = Store.owns(user.id, "pborder_custom");
+
+    // Cosmetic switcher: for any group the user owns items in, let them choose
+    // which one is active (or Off). Lets people mix-and-match what they've bought.
+    const cosmeticLabel = id => { const it = Store.shopItems().find(s => s.id === id); return it ? it.name.split("—").pop().trim() : id; };
+    const groupSelect = (prefix, field, label) => {
+      const owned = (user.shop_items || []).filter(i => i.startsWith(prefix));
+      if (!owned.length) return "";
+      const cur = (user[field] === "none" || (user[field] && owned.includes(user[field]))) ? user[field] : owned[0];
+      return `<div class="field"><label>${label}</label>
+        <select class="input cosm" data-field="${field}">
+          <option value="none" ${cur === "none" ? "selected" : ""}>Off</option>
+          ${owned.map(id => `<option value="${id}" ${cur === id ? "selected" : ""}>${esc(cosmeticLabel(id))}</option>`).join("")}
+        </select></div>`;
+    };
+    const cosmeticsHtml = [
+      groupSelect("border_", "active_border", "Active profile border"),
+      groupSelect("uname_", "active_uname", "Active username color"),
+      groupSelect("pborder_", "active_pborder", "Active post border"),
+    ].filter(Boolean).join("");
+    const cosmeticsBlock = cosmeticsHtml
+      ? `<div class="divider"></div><div class="card-title" style="margin:0 0 10px">Cosmetics — pick what's active</div>${cosmeticsHtml}`
+      : "";
+
     const f = el("div");
     f.innerHTML = `
       <div class="field"><label>Profile picture <span class="hint">any image — free</span></label>
@@ -105,6 +129,9 @@ Boot(function () {
         <textarea class="textarea" id="eb" maxlength="${bioLimit}">${esc(user.bio||"")}</textarea></div>
       ${ownsCustom?`<div class="field"><label>Custom username color <span class="hint">you own this</span></label>
         <input type="color" id="ecolor" value="${esc(user.uname_custom_color||'#5DA1F6')}" style="width:64px;height:38px;padding:2px;border:1px solid var(--border);border-radius:8px"></div>`:''}
+      ${ownsCustomP?`<div class="field"><label>Custom post-border color <span class="hint">you own this</span></label>
+        <input type="color" id="epcolor" value="${esc(user.pborder_custom_color||'#3a8ef0')}" style="width:64px;height:38px;padding:2px;border:1px solid var(--border);border-radius:8px"></div>`:''}
+      ${cosmeticsBlock}
       <button class="btn primary block" id="save">Save</button>`;
     const { close } = modal("Edit profile", f);
     // Bio supports line breaks, but cap at 5 lines so it can't be flooded with
@@ -147,9 +174,13 @@ Boot(function () {
         // avatar
         if (avFile) fields.avatar_url = Store.live ? await Db.uploadImage(avFile, "avatars") : await fileToDataURL(avFile);
         else if (avCleared) fields.avatar_url = null;
-        // custom color
+        // custom colors
         const colorInput = f.querySelector("#ecolor");
         if (colorInput) fields.uname_custom_color = colorInput.value;
+        const pcolorInput = f.querySelector("#epcolor");
+        if (pcolorInput) fields.pborder_custom_color = pcolorInput.value;
+        // active cosmetic selections
+        f.querySelectorAll(".cosm").forEach(sel => { fields[sel.dataset.field] = sel.value; });
         Store.updateProfile(fields);
         close(); toast("Profile updated","good");
         setTimeout(()=>location.reload(), 400);

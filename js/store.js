@@ -55,7 +55,7 @@ function seed() {
   });
 
   const users = [
-    u("you",       42, "user",  "Just here for the Temp Boards. Computer science, year 2.", ["uname_blue", "border_silver"]),
+    u("you",       42, "user",  "Just here for the Temp Boards. Computer science, year 2.", ["uname_blue", "border_silver", "border_gold"]),
     u("maya_k",    88, "admin", "Campus events + admin. DM for board ideas.", ["border_gold", "uname_purple", "spark_badge"]),
     u("devon",     17, "user",  "Hot takes on dining hall food only.", ["uname_red"]),
     u("priya_s",   64, "user",  "Physics nerd. Will stake big on good memes.", ["border_bronze", "post_flair"]),
@@ -171,13 +171,25 @@ function seed() {
     { id: uid(), from_user_id: byName("maya_k").id, to_user_id: byName("you").id, body: "Do it. The formal board needs more nerds voting too.", created_at: hoursAgo(5) },
   ];
 
+  // a few seeded replies so the feed + admin reply moderation have content
+  const cmt = (author, postIdx, body, anon = false, h = 2) => ({
+    id: uid(), post_id: posts[postIdx].id, user_id: byName(author).id,
+    body, is_anonymous: anon, created_at: hoursAgo(h),
+  });
+  const comments = [
+    cmt("devon", 0, "ok the spreadsheet reveal is unhinged (complimentary)", false, 2),
+    cmt("priya_s", 0, "please post the Tuesday taco data I need closure", false, 1.5),
+    cmt("noor", 1, "stir fry station erasure will not stand", true, 5),
+    cmt("you", 6, "charts incoming once I clean the wifi logs", false, 1),
+  ];
+
   return {
     currentUserId: byName("you").id,
     users, posts, votes, boards, board_votes, tags,
     daily_interaction_log: interactionLog,
     daily_cred_grants: [],
     vouch_log, shop_purchases: [], audit_log,
-    comments: [], follows, messages,
+    comments, follows, messages,
   };
 }
 
@@ -207,13 +219,23 @@ const Store = {
   userByName(n) { return this.db.users.find(u => u.username === n); },
   switchUser(id) { this.db.currentUserId = id; this.save(); },
 
-  // Returns a CSS color for the username, or "" if none owned. Supports custom hex.
-  unameColor(user) {
+  // Picks the active item in a cosmetic group: the user's explicit choice if they
+  // still own it, "none" if they turned it off, else (default) the first owned.
+  // Users can own several in a group and switch between them from the profile editor.
+  activeCosmetic(user, prefix, activeField) {
     const items = user.shop_items || [];
-    if (items.includes("uname_custom") && user.uname_custom_color) return user.uname_custom_color;
-    const c = items.find(i => i.startsWith("uname_") && i !== "uname_custom");
+    const choice = user[activeField];
+    if (choice === "none") return null;
+    if (choice && items.includes(choice)) return choice;
+    return items.find(i => i.startsWith(prefix)) || null;
+  },
+  // Returns a CSS color for the username, or "" if none active. Supports custom hex.
+  unameColor(user) {
+    const active = this.activeCosmetic(user, "uname_", "active_uname");
+    if (!active) return "";
+    if (active === "uname_custom") return user.uname_custom_color || "";
     const map = { blue: "#2d7ff0", red: "#e2536b", purple: "#9b59e0", green: "#2bb673" };
-    return c ? (map[c.split("_")[1]] || "") : "";
+    return map[active.split("_")[1]] || "";
   },
   // Inline style attribute fragment, e.g. 'style="color:#abc"' or ""
   unameStyle(user) {
@@ -221,16 +243,16 @@ const Store = {
     return col ? ` style="color:${col}"` : "";
   },
   borderClass(user) {
-    const b = (user.shop_items || []).find(i => i.startsWith("border_"));
-    return b ? "border-" + b.split("_")[1] : "";
+    const active = this.activeCosmetic(user, "border_", "active_border");
+    return active ? "border-" + active.split("_")[1] : "";
   },
-  // Returns a CSS color for the user's post border, or "" if none owned. Custom hex supported.
+  // Returns a CSS color for the user's post border, or "" if none active. Custom hex supported.
   postBorderColor(user) {
-    const items = user.shop_items || [];
-    if (items.includes("pborder_custom") && user.pborder_custom_color) return user.pborder_custom_color;
-    const c = items.find(i => i.startsWith("pborder_") && i !== "pborder_custom");
+    const active = this.activeCosmetic(user, "pborder_", "active_pborder");
+    if (!active) return "";
+    if (active === "pborder_custom") return user.pborder_custom_color || "";
     const map = { blue: "#3a8ef0", pink: "#ec4a8d", green: "#25b07a" };
-    return c ? (map[c.split("_")[1]] || "") : "";
+    return map[active.split("_")[1]] || "";
   },
 
   /* ---- cred ---- */
@@ -326,7 +348,7 @@ const Store = {
     const next = this.usernameNextChange(user);
     return !next || Date.now() >= next.getTime();
   },
-  updateProfile({ username, bio, avatar_url, uname_custom_color, pborder_custom_color }) {
+  updateProfile({ username, bio, avatar_url, uname_custom_color, pborder_custom_color, active_uname, active_border, active_pborder }) {
     const me = this.me();
     const fields = {};
     if (username !== undefined && username !== me.username) {
@@ -339,6 +361,9 @@ const Store = {
     if (avatar_url !== undefined) { me.avatar_url = avatar_url; fields.avatar_url = avatar_url; }
     if (uname_custom_color !== undefined) { me.uname_custom_color = uname_custom_color; fields.uname_custom_color = uname_custom_color; }
     if (pborder_custom_color !== undefined) { me.pborder_custom_color = pborder_custom_color; fields.pborder_custom_color = pborder_custom_color; }
+    if (active_uname !== undefined) { me.active_uname = active_uname; fields.active_uname = active_uname; }
+    if (active_border !== undefined) { me.active_border = active_border; fields.active_border = active_border; }
+    if (active_pborder !== undefined) { me.active_pborder = active_pborder; fields.active_pborder = active_pborder; }
     this.save();
     if (this.live && Object.keys(fields).length) Db.updateProfile(fields);
     return fields;
@@ -562,10 +587,12 @@ const Store = {
     if (!item) throw new Error("NO_ITEM");
     if (this.owns(me.id, itemId)) throw new Error("OWNED");
     if (this.availableCred(me.id) < item.cost) throw new Error("BROKE");
-    // username colors and post borders are mutually exclusive within their group — replace
-    const exclusivePrefix = { uname: "uname_", pborder: "pborder_" }[item.group];
-    if (exclusivePrefix) me.shop_items = me.shop_items.filter(i => !i.startsWith(exclusivePrefix));
+    // You keep everything you buy — own as many colors/borders as you like and
+    // switch the active one from your profile. A new purchase becomes active.
     me.shop_items.push(itemId);
+    if (item.group === "uname")   me.active_uname   = itemId;
+    if (item.group === "border")  me.active_border  = itemId;
+    if (item.group === "pborder") me.active_pborder = itemId;
     this.addCred(me.id, -item.cost);
     this.db.shop_purchases.push({ id: uid(), user_id: me.id, item_id: itemId, cred_spent: item.cost, created_at: nowISO() });
     this.save();
@@ -600,6 +627,30 @@ const Store = {
     p.is_anonymous = false; p.force_revealed = true;
     if (this.live) Db.updatePost(postId, { is_anonymous: false });
     this.audit("Force-revealed Shrouded post", p.title || "post", "moderation");
+    this.save();
+  },
+  // ---- admin reply/comment moderation ----
+  comment(id) { return this.db.comments.find(c => c.id === id); },
+  allComments() { return this.db.comments.slice().sort((a, b) => b.created_at.localeCompare(a.created_at)); },
+  adminEditComment(id, body, reason = "") {
+    const c = this.comment(id); if (!c) return;
+    c.body = body; c.admin_edited = true;
+    if (this.live) Db.updateComment(id, { body });
+    this.audit("Edited reply", (c.body || "").slice(0, 40), reason);
+    this.save();
+  },
+  adminDeleteComment(id, reason = "") {
+    const c = this.comment(id); if (!c) return;
+    this.db.comments = this.db.comments.filter(x => x.id !== id);
+    if (this.live) Db.deleteComment(id);
+    this.audit("Deleted reply", (c.body || "").slice(0, 40), reason);
+    this.save();
+  },
+  adminRevealComment(id, reason = "moderation") {
+    const c = this.comment(id); if (!c) return;
+    c.is_anonymous = false; c.force_revealed = true;
+    if (this.live) Db.updateComment(id, { is_anonymous: false });
+    this.audit("Force-revealed anonymous reply", (c.body || "").slice(0, 40), reason);
     this.save();
   },
   // Admin image tools ------------------------------------------------------

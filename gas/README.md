@@ -57,11 +57,29 @@ If auth proves too flaky in the sandbox, the clean fallback is to serve a
 **demo-mode** build here (blank the keys in `js/config.js` on a branch and point
 `REF` at it) and keep the authenticated app on its normal host.
 
-## Tuning
-- `CACHE_SECONDS` — request-level cache of fetched repo files. Lower = fresher,
-  higher = faster / fewer fetches (also eases the daily `UrlFetch` quota).
+## Performance / lag
+Each page switch is a full reload of the Apps Script web app, which costs:
+1. **Google's sandbox-iframe bootstrap** (~1–2s) — fixed overhead of any GAS web
+   app; only an in-iframe SPA (no reload) removes it.
+2. **Rebuilding the page** — fetching the HTML + every CSS/JS file from GitHub.
+   This is what caching eliminates.
+3. **App re-init + Supabase re-hydration** on the client each load.
+
+`doGet` now caches the **whole built page** (chunked, since CacheService caps a
+value at 100KB), so a warm request is a single cache read instead of ~7 GitHub
+fetches plus a rebuild. With `CACHE_SECONDS` high, page #2 of any page is fast;
+the remaining lag is mostly #1 (Google's overhead) and #3.
+
+- `CACHE_SECONDS` — caches built pages **and** fetched files. Higher = much faster
+  switches; the trade-off is that repo pushes take up to this long to show.
+  **Set it to `0` while editing the repo, then raise it back** (default 6h).
 - Switch `RAW` to a jsDelivr base (`https://cdn.jsdelivr.net/gh/REPO@REF/`) if you
   prefer its CDN; note jsDelivr caches branch refs, so pushes appear more slowly.
+
+If the GAS-reload overhead (#1) is still too slow, the next step is converting
+navigation to an in-iframe SPA via `google.script.run` (fetch the next page over
+the GAS RPC bridge and swap it in without reloading the iframe). That's a larger
+change — ask if you want to go there.
 
 ## Limitations
 - Only `.html` pages are entrypoints (assets are inlined, not served standalone).

@@ -166,6 +166,7 @@
       }).then(r => r.error && fail(r.error));
     },
     deleteComment(id) { sb.from("comments").delete().eq("id", id).then(r => r.error && fail(r.error)); },
+    updateComment(id, fields) { sb.from("comments").update(fields).eq("id", id).then(r => r.error && fail(r.error)); },
 
     /* follows + friend chat */
     follow(toId) {
