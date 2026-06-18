@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Zipp — Log in</title>
+  <link rel="icon" href="zipplogo.png">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div class="auth-wrap">
+    <div class="auth-card card pad">
+      <a class="brand" href="index.html"><span class="mark"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="4.2" r="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M10.6 7.2 H13.4 L15.5 12.1 Q15.9 12.9 15.1 12.9 H8.9 Q8.1 12.9 8.5 12.1 Z"/><rect x="9.1" y="15" width="5.8" height="1.9" rx="0.95"/><rect x="9.1" y="18.1" width="5.8" height="1.9" rx="0.95"/></svg></span><span>zipp</span></a>
+      <p class="center muted" style="margin:0 0 22px">Welcome back. Log in to your campus.</p>
+      <div id="msg"></div>
+      <div class="field"><label>Email</label><input class="input" id="email" type="email" placeholder="you@school.edu"></div>
+      <div class="field"><label>Password</label><input class="input" id="pw" type="password" placeholder="••••••••"></div>
+      <button class="btn primary block" id="login">Log in</button>
+      <p class="center muted" style="margin:16px 0 0;font-size:13.5px">No account? <a href="signup.html">Sign up</a></p>
+      <div class="divider"></div>
+      <p class="center muted" id="modeNote" style="font-size:12.5px;margin:0"></p>
+    </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/supabase.js"></script>
+  <script>
+    const msg = (t, ok) => document.getElementById("msg").innerHTML =
+      `<div class="${ok ? "badge green" : "badge red"}" style="display:block;padding:10px;margin-bottom:14px;text-transform:none;font-size:13px">${t}</div>`;
+
+    if (window.ZIPP_LIVE) {
+      document.getElementById("modeNote").textContent = "Connected to Supabase. Email verification may be required.";
+      // already signed in? skip to the app.
+      Db.getSession().then(({ data: { session } }) => { if (session) location.href = "index.html"; });
+    } else {
+      document.getElementById("modeNote").innerHTML = "Demo build — auth is mocked. Any details log you into the seeded <b>you</b> account.";
+    }
+
+    document.getElementById("login").onclick = async () => {
+      const email = document.getElementById("email").value.trim();
+      const pw = document.getElementById("pw").value;
+      if (window.ZIPP_LIVE) {
+        try { await Db.signIn(email, pw); location.href = "index.html"; }
+        catch (e) { msg(e.message || "Login failed", false); }
+      } else {
+        const you = Store.userByName("you"); if (you) Store.switchUser(you.id);
+        location.href = "index.html";
+      }
+    };
+  </script>
+</body>
+</html>

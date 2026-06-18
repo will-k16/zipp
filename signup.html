@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Zipp — Sign up</title>
+  <link rel="icon" href="zipplogo.png">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div class="auth-wrap">
+    <div class="auth-card card pad">
+      <a class="brand" href="index.html"><span class="mark"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="4.2" r="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M10.6 7.2 H13.4 L15.5 12.1 Q15.9 12.9 15.1 12.9 H8.9 Q8.1 12.9 8.5 12.1 Z"/><rect x="9.1" y="15" width="5.8" height="1.9" rx="0.95"/><rect x="9.1" y="18.1" width="5.8" height="1.9" rx="0.95"/></svg></span><span>zipp</span></a>
+      <p class="center muted" style="margin:0 0 22px">Create your account. You start with <b>10 Cred</b>.</p>
+      <div id="msg"></div>
+      <div class="field"><label>Email</label><input class="input" id="email" type="email" placeholder="you@school.edu"></div>
+      <div class="field"><label>Username <span class="hint">unique</span></label><input class="input" id="uname" placeholder="pick a handle"></div>
+      <div class="field"><label>Password <span class="hint">min 6 chars</span></label><input class="input" id="pw" type="password" placeholder="••••••••"></div>
+      <button class="btn primary block" id="go">Create account</button>
+      <p class="center muted" style="margin:16px 0 0;font-size:13.5px">Already have one? <a href="login.html">Log in</a></p>
+      <div class="divider"></div>
+      <p class="center muted" id="modeNote" style="font-size:12.5px;margin:0"></p>
+    </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/supabase.js"></script>
+  <script>
+    const msg = (t, ok) => document.getElementById("msg").innerHTML =
+      `<div class="${ok ? "badge green" : "badge red"}" style="display:block;padding:10px;margin-bottom:14px;text-transform:none;font-size:13px">${t}</div>`;
+
+    document.getElementById("modeNote").innerHTML = window.ZIPP_LIVE
+      ? "Connected to Supabase. If email confirmation is on, check your inbox before posting."
+      : "Email verification is required before posting (mocked in this demo).";
+
+    document.getElementById("go").onclick = async () => {
+      const email = document.getElementById("email").value.trim();
+      const uname = document.getElementById("uname").value.trim();
+      const pw = document.getElementById("pw").value;
+      if (!uname) return msg("Pick a username", false);
+
+      if (window.ZIPP_LIVE) {
+        try {
+          const data = await Db.signUp(email, pw, uname);
+          if (data.session) { location.href = "index.html"; }            // confirmation disabled → straight in
+          else { msg("Account created! Check your email to confirm, then log in.", true); }
+        } catch (e) {
+          msg(/duplicate|unique/i.test(e.message) ? "That username or email is taken." : (e.message || "Sign up failed"), false);
+        }
+      } else {
+        if (Store.userByName(uname)) return msg("Username taken", false);
+        const u = { id: crypto.randomUUID(), username: uname, bio: "", avatar_url: null,
+          cred: 10, role: "user", created_at: new Date().toISOString(), shop_items: [], suspended: false, deleted: false };
+        Store.db.users.push(u); Store.switchUser(u.id); Store.save();
+        location.href = "index.html";
+      }
+    };
+  </script>
+</body>
+</html>
